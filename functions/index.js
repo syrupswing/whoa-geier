@@ -1,5 +1,6 @@
 const {onCall, HttpsError} = require('firebase-functions/v2/https');
 const {onSchedule} = require('firebase-functions/v2/scheduler');
+const {onDocumentCreated} = require('firebase-functions/v2/firestore');
 const {defineSecret} = require('firebase-functions/params');
 const admin = require('firebase-admin');
 const cheerio = require('cheerio');
@@ -11,6 +12,7 @@ const vehicleMaintenance = require('./vehicle-maintenance');
 const chatContext = require('./chat-context');
 const lunchMenuParser = require('./lunch-menu');
 const vehicleTasks = require('./vehicle-tasks');
+const {composeSharedItemAlert} = require('./shared-item-alert');
 
 admin.initializeApp();
 
@@ -1978,6 +1980,38 @@ exports.taskPushAlerts = onSchedule(
     const cutoff = new Date(now.getTime() - 3 * 24 * 60 * 60 * 1000).toISOString();
     const stale = await db.collection('notifications').where('createdAt', '<', cutoff).get();
     await Promise.all(stale.docs.map(d => d.ref.delete()));
+  }
+);
+
+/**
+ * When someone saves a calendar item shared with the family, tells everyone else right away: a push
+ * to their devices, and the in-app twin that shows as a banner next time they open the app. The
+ * creator is excluded (their own devices, and the banner is pre-dismissed for them).
+ */
+exports.sharedItemAdded = onDocumentCreated(
+  { document: 'calendarEvents/{itemId}', region: 'us-central1' },
+  async event => {
+    const item = event.data?.data();
+    const alert = composeSharedItemAlert(item);
+    if (!alert) return;
+    const db = admin.firestore();
+
+    await db.collection('notifications').add({
+      title: alert.title,
+      body: alert.body,
+      itemId: event.params.itemId,
+      itemKind: alert.itemKind,
+      date: alert.date,
+      targetUid: 'family',
+      dismissedBy: [alert.creatorUid],
+      createdAt: new Date().toISOString()
+    });
+
+    const snap = await db.collection('fcm-tokens').get();
+    const tokens = snap.docs.filter(d => d.data().uid !== alert.creatorUid).map(d => d.data().token).filter(Boolean);
+    if (!tokens.length) return;
+    const sent = await sendPushToTokens(db, tokens, { title: alert.title, body: alert.body });
+    console.log(`sharedItemAdded: ${event.params.itemId} alerted ${sent}/${tokens.length} device(s).`);
   }
 );
 
