@@ -1,5 +1,6 @@
+/// <reference types="jasmine" />
 import { CalendarEvent } from '../services/google-calendar.service';
-import { buildScheduledTasks } from './recurrence';
+import { buildScheduledTasks, nextOccurrenceOnOrAfter } from './recurrence';
 
 const NOW = new Date(2026, 9, 19, 12);
 
@@ -46,5 +47,25 @@ describe('buildScheduledTasks', () => {
     ], NOW);
     expect(rows.length).toBe(1);
     expect(rows[0].event.occurrenceDate).toBe('2026-10-19');
+  });
+});
+
+describe('nextOccurrenceOnOrAfter for a repeating task', () => {
+  it('moves a rolling task to one interval after it was last completed, not its original cadence', () => {
+    // Every 7 days from Oct 12 (so Oct 26 on the old cadence), but completed early on Oct 20.
+    const weekly = task({
+      summary: 'Yard', start: { date: '2026-10-12' }, end: { date: '2026-10-13' },
+      repeat: { unit: 'day', interval: 7, mode: 'rolling' },
+      completions: { '2026-10-12': { byUid: 'u', byName: 'N', at: new Date(2026, 9, 20, 9).toISOString() } }
+    });
+    expect(nextOccurrenceOnOrAfter(weekly, NOW)).toEqual(new Date(2026, 9, 27));
+  });
+
+  it('carries an overdue rolling task onto today', () => {
+    const overdue = task({
+      summary: 'Gutters', start: { date: '2026-10-01' }, end: { date: '2026-10-02' },
+      repeat: { unit: 'day', interval: 7, mode: 'rolling' }
+    });
+    expect(nextOccurrenceOnOrAfter(overdue, NOW)).toEqual(new Date(2026, 9, 19));
   });
 });

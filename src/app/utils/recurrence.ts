@@ -128,13 +128,21 @@ export function expandRecurringForDay(events: CalendarEvent[], dayStart: Date, d
 
 /**
  * The day an item is next on the calendar from `from` on: a repeating item's next occurrence
- * (its first one if the series hasn't started), a one-off item's own first day. Null when a
+ * (its first one if the series hasn't started; for a repeating task, the one still to do), a one-off item's own first day. Null when a
  * repeating item has no occurrence in the next few years.
  */
 export function nextOccurrenceOnOrAfter(event: CalendarEvent, from: Date): Date | null {
   const seriesStart = firstDay(event);
   if (!event.repeat) return seriesStart;
   const day = startOfDay(from);
+  if (event.kind === 'task') {
+    // A repeating task's next day is the one the calendar shows it on: for a rolling task that's one
+    // interval after its last completion (so finishing early moves it), not the original cadence.
+    const key = nextOpenKey(event, from);
+    if (!key) return null;
+    const due = parseIso(key);
+    return due < day ? day : due;   // an overdue one is carried onto today
+  }
   for (let i = 0; i <= 366 * 3; i++) {
     const candidate = new Date(day.getFullYear(), day.getMonth(), day.getDate() + i);
     if (occurrenceStartsOn(seriesStart, event.repeat, candidate)) return candidate;
