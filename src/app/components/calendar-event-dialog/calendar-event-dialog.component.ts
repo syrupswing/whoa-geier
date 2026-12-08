@@ -259,7 +259,7 @@ const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', '
               <mat-radio-button value="rolling">Not on specific day</mat-radio-button>
             </mat-radio-group>
             <mat-checkbox name="obsoleteIfMissed" *ngIf="formData.hasTime || formData.repeatMode === 'schedule'" [(ngModel)]="formData.obsoleteIfMissed">
-              Obsolete if not completed on specific day
+              Obsolete if not completed same day (wouldn't carry over)
             </mat-checkbox>
           </ng-container>
           <p class="kind-hint">{{ repeatSummary() }}</p>
